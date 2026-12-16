@@ -1,0 +1,51 @@
+name: Deploy BBSR Travel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Build Website
+        run: |
+          python3 build.py
+          test -d dist
+
+      - name: Deploy to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
+            echo "NETLIFY_AUTH_TOKEN secret is missing"
+            exit 1
+          fi
+
+          SITE_ID="$NETLIFY_SITE_ID"
+
+          if [ -z "$SITE_ID" ]; then
+            SITE_ID=$(curl -fsS \
+              -X POST https://api.netlify.com/api/v1/sites \
+              -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"name":"bbsr-travel"}' | jq -r '.id')
+          fi
+
+          test -n "$SITE_ID"
+          npx --yes netlify-cli deploy \
+            --dir=dist \
+            --prod \
+            --auth="$NETLIFY_AUTH_TOKEN" \
+            --site="$SITE_ID"
