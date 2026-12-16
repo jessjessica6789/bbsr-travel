@@ -1,4 +1,4 @@
-name: Deploy BBSR Travel
+name: Deploy BBSR Travel to Cloudflare
 
 on:
   workflow_dispatch:
@@ -23,29 +23,24 @@ jobs:
           python3 build.py
           test -d dist
 
-      - name: Deploy to Netlify
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Create Cloudflare Pages Project
         env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
-            echo "NETLIFY_AUTH_TOKEN secret is missing"
-            exit 1
-          fi
+          npx --yes wrangler pages project create bbsr-travel \
+            --production-branch main || true
 
-          SITE_ID="$NETLIFY_SITE_ID"
-
-          if [ -z "$SITE_ID" ]; then
-            SITE_ID=$(curl -fsS \
-              -X POST https://api.netlify.com/api/v1/sites \
-              -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
-              -H "Content-Type: application/json" \
-              -d '{"name":"bbsr-travel"}' | jq -r '.id')
-          fi
-
-          test -n "$SITE_ID"
-          npx --yes netlify-cli deploy \
-            --dir=dist \
-            --prod \
-            --auth="$NETLIFY_AUTH_TOKEN" \
-            --site="$SITE_ID"
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler pages deploy dist \
+            --project-name=bbsr-travel \
+            --branch=main
